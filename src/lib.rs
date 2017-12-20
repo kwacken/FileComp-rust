@@ -18,14 +18,15 @@ pub enum DiffErr {
     MaxSize,
 }
 
-struct SimpleStepRange(i64, i64, i64);  // start, end, and step
+// Thank you, Stackoverflow!
+struct InclStepRange(i64, i64, i64);  // start, end, and step
 
-impl Iterator for SimpleStepRange {
+impl Iterator for InclStepRange {
     type Item = i64;
 
     #[inline]
     fn next(&mut self) -> Option<i64> {
-        if self.0 < self.1 {
+        if self.0 <= self.1 {
             let v = self.0;
             self.0 = v + self.2;
             Some(v)
@@ -37,13 +38,13 @@ impl Iterator for SimpleStepRange {
 
 use self::DiffErr::*;
 
-const MAX_CHANGES: usize = 1000;
+const MAX_CHANGES: usize = 1001;
 
 #[allow(dead_code)]
-pub fn diff(f1: PathBuf, f2: PathBuf) -> Result<Edits, DiffErr> {
+pub fn diff(f1: &PathBuf, f2: &PathBuf) -> Result<Edits, DiffErr> {
 
-    let file1 = File::open(&f1).map_err(|_| FileOpen(f1))?;
-    let file2 = File::open(&f2).map_err(|_| FileOpen(f2))?;
+    let file1 = File::open(&f1).map_err(|_| FileOpen(f1.clone()))?;
+    let file2 = File::open(&f2).map_err(|_| FileOpen(f2.clone()))?;
 
     let f1l: Vec<String> = BufReader::new(file1).lines().map(|l| l.unwrap()).collect();
     let f2l: Vec<String> = BufReader::new(file2).lines().map(|l| l.unwrap()).collect();
@@ -73,9 +74,9 @@ pub fn diff(f1: PathBuf, f2: PathBuf) -> Result<Edits, DiffErr> {
     script.insert(0,vec!());
 
     for d in 1..MAX_CHANGES as i64 {
-        for k in SimpleStepRange(lower,upper,2) {
+        for k in InclStepRange(lower,upper,2) {
             // Locate the last d on diagonal k
-            
+            println!("k: {}, d: {}, row: {}, m: {}, n: {}", k, d, row, m, n);
             if (k == -d) || (!(k == d)
                             && (last_d.get(&(k+1)).expect("Out of bounds during loop!")
                                >=
@@ -105,6 +106,8 @@ pub fn diff(f1: PathBuf, f2: PathBuf) -> Result<Edits, DiffErr> {
                 col += 1;
             }
 
+            last_d.insert(k, row);
+            
             if (row == m) && (col == n) {
                 return script.get(&k).map(|s| s.clone()).ok_or(NoResult);
             }
@@ -127,14 +130,50 @@ pub fn diff(f1: PathBuf, f2: PathBuf) -> Result<Edits, DiffErr> {
 }
 
 
+pub fn print_diff(e: &Edits) {
+    for s in e {
+        match s {
+            &Edit::Insert(i,j) => println!("Insert line {} at {}", i ,j),
+            &Edit::Delete(i) => println!("Delete line {}", i),
+        }
+    }
+}
+    
 
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn it_works() {
-        let test1: String = "This works!".into();
-        let test2: String = "This works!".into();
-        assert!(test1 == test2);
+    fn test() {
+        use std::path::PathBuf;
+        use super::*;
+    
+        let mut path1 = PathBuf::new();
+        path1.push("./test.1");
+        let mut path2 = PathBuf::new();
+        path2.push("./test.2");
+
+        match diff(&path1, &path2) {
+            Ok(r) => {
+                print_diff(&r);
+            },
+            Err(e) => match e {
+                DiffErr::FileOpen(f) => println!("Could not open file: {}", f.to_str().unwrap()),
+                DiffErr::MaxSize => println!("Exceeded max size for comparison (1000 lines)"),
+                DiffErr::NoResult => println!("No script found to convert files"),
+            }
+        }
+
+        match diff(&path2, &path1) {
+            Ok(r) => {
+                print_diff(&r);
+            },
+            Err(e) => match e {
+                DiffErr::FileOpen(f) => println!("Could not open file: {}", f.to_str().unwrap()),
+                DiffErr::MaxSize => println!("Exceeded max size for comparison (1000 lines)"),
+                DiffErr::NoResult => println!("No script found to convert files"),
+            }
+        }
+
     }
 }
