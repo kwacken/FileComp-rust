@@ -1,6 +1,7 @@
 [package]
 name = "fcomp"
 version = "0.1.0"
-authors = ["Zachery Casey <caseyz@fastmail.jp>"]
+authors = ["Zachery Casey <caseyz@bu.edu"]
+edition = "2021"
 
 [dependencies]
